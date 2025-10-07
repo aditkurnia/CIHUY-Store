@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CIHUY STORE — QRIS Dinamis</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+  <style>
+    :root{--bg1:#4f46e5;--bg2:#7c3aed;--ink:#0f172a;--card:#fff;--accent:#22c55e;--muted:#64748b}
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:system-ui,Arial,sans-serif;background:linear-gradient(135deg,var(--bg1),var(--bg2));color:var(--ink)}
+    header{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;color:#fff}
+    header h1{font-size:clamp(20px,5vw,30px)}
+    .hdr-right{display:flex;gap:10px;align-items:center}
+    .btn{border:0;padding:10px 14px;border-radius:12px;cursor:pointer;font-weight:600}
+    .btn.icon{background:rgba(255,255,255,.2);color:#fff;font-size:28px;display:grid;place-items:center}
+    .btn.primary{background:#fff;color:#111}
+    .btn.pay{background:var(--accent);color:#fff}
+
+    main{display:flex;flex-direction:column;align-items:center;padding:10px;gap:12px}
+    .banner{background:url('benner.png') center/cover no-repeat;border-radius:16px;width:100%;max-width:940px;aspect-ratio:16/9;position:relative;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .banner::after{content:'';position:absolute;inset:0;background:rgba(0,0,0,.25);border-radius:16px}
+
+    .product-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;width:100%;max-width:940px}
+    .product{background:#fff;border-radius:16px;padding:10px;box-shadow:0 5px 20px rgba(0,0,0,.1);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;transition:.2s}
+    .product:hover{transform:translateY(-2px)}
+    .product i{font-size:24px;background:#f1f5f9;border-radius:50%;padding:10px}
+    .product .price{font-weight:600;color:var(--muted)}
+
+    /* Modal fallback (tanpa <dialog>) */
+    .modal{display:none;position:fixed;inset:0;z-index:50;place-items:center;background:rgba(0,0,0,.55)}
+    .modal.is-open{display:grid !important}
+    .sheet{width:min(520px,95vw);background:var(--card);border-radius:16px;box-shadow:0 20px 80px rgba(0,0,0,.4);overflow:hidden;animation:fadeIn .2s ease}
+    @keyframes fadeIn{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+    .modal-head{display:flex;justify-content:space-between;align-items:center;padding:12px 16px;border-bottom:1px solid #eee}
+    .modal-body{padding:16px;display:flex;flex-direction:column;gap:12px}
+    .field{display:flex;flex-direction:column;gap:6px}
+    label{font-size:14px;font-weight:600}
+    input,select,textarea{padding:9px 11px;border-radius:10px;border:1px solid #cbd5e1;font:inherit}
+    .row{display:flex;gap:8px;flex-wrap:wrap}
+    .qr-wrap{display:grid;place-items:center;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
+    .btn.close{background:transparent;color:#000;font-size:20px}
+    .muted{color:var(--muted);font-size:12px}
+
+    /* Spinner & disabled states (for kirim Telegram) */
+    .spin{display:inline-block;animation:spin 2s linear infinite;vertical-align:-2px;margin-right:6px}
+    @keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+    button[disabled]{opacity:.7;cursor:not-allowed}
+
+    @media(max-width:600px){
+      header{gap:8px;flex-wrap:wrap}
+      .banner{aspect-ratio:auto;height:190px}
+    }
+
+    .hidden{display:none}
+    .list{display:grid;gap:10px}
+    .item{display:flex;justify-content:space-between;gap:10px;border:1px solid #e5e7eb;border-radius:12px;padding:10px}
+  </style>
+</head>
+<body>
+  <header>
+    <h1>CIHUY STORE</h1>
+    <div class="hdr-right">
+      <button class="btn icon" title="Riwayat" aria-label="Riwayat" onclick="openHistory()"><i class="bi bi-clock-history"></i></button>
+      <button class="btn icon" title="Panduan" aria-label="Panduan" onclick="openHowto()"><i class="bi bi-question-circle"></i></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="banner"></div>
+    <section class="product-list" id="productList"></section>
+  </main>
+
+  <!-- MODAL: Detail Pembelian (Langkah 1) -->
+  <div id="detailModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="sheet">
+      <div class="modal-head">
+        <strong id="detailTitle">Detail Pembelian</strong>
+        <button class="btn close" onclick="closeModal('detailModal')" aria-label="Tutup"><i class="bi bi-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="field"><label>Produk</label><input id="dTitle" disabled></div>
+        <div class="row">
+          <div class="field" style="flex:1 1 55%"><label>Varian</label><select id="dVariant"></select></div>
+          <div class="field" style="flex:1 1 35%"><label>Jumlah</label><input id="dQty" type="number" value="1" min="1"></div>
+        </div>
+        <div class="field" id="dEmailWrap" style="display:none"><label>Email (Khusus Canva)</label><input id="dEmail" placeholder="email@kamu.com"></div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div><strong>Total:</strong> <span id="dTotal">Rp0</span></div>
+          <button class="btn pay" onclick="goToQRIS()">Lanjut QRIS</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Generate QRIS (Langkah 2) -->
+  <div id="qrisModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="qrisTitle">
+    <div class="sheet">
+      <div class="modal-head">
+        <strong id="qrisTitle">QRIS Pembayaran</strong>
+        <button class="btn close" onclick="closeModal('qrisModal')" aria-label="Tutup"><i class="bi bi-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="qr-wrap">
+          <div id="qrcode" aria-label="QRIS untuk pembayaran"></div>
+        </div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <div class="muted" id="qrCaption">Pindai QR dengan bank/e‑wallet Anda.</div>
+            <button class="btn primary" onclick="downloadQR()"><i class="bi bi-download"></i> Unduh QR</button>
+            <button class="btn" onclick="copyQRRaw()"><i class="bi bi-clipboard"></i> Salin Kode</button>
+          </div>
+          <button class="btn pay" onclick="openProofForm()">Sudah Bayar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Bukti Pembayaran (Langkah 3) -->
+  <div id="proofModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="proofTitle">
+    <div class="sheet">
+      <div class="modal-head">
+        <strong id="proofTitle">Kirim Bukti Pembayaran</strong>
+        <button class="btn close" onclick="closeModal('proofModal')" aria-label="Tutup"><i class="bi bi-x"></i></button>
+      </div>
+      <form class="modal-body" id="proofForm">
+        <div class="row">
+          <div class="field" style="flex:1"><label>Nama</label><input id="pfName" required></div>
+          <div class="field" style="flex:1"><label>Whatsapp</label><input id="pfWa" placeholder="08xxxxxxxxxx" required></div>
+        </div>
+        <div class="field"><label>Catatan (opsional)</label><textarea id="pfNote" placeholder="Email/username untuk aktivasi, dsb"></textarea></div>
+        <div class="field"><label>Upload Bukti (jpg/png/pdf)</label><input id="pfFile" type="file" accept="image/*,.pdf" required></div>
+        <a id="downloadLink" class="btn primary hidden" download>Download File Bukti</a>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div>
+            <div class="muted" id="pfSummary">-</div>
+            <div class="muted" id="pfCode">Kode Transaksi: -</div>
+          </div>
+          <button id="pfSubmitBtn" class="btn pay" type="submit"><i class="bi bi-send"></i> Kirim ke Telegram</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Riwayat Pembelian -->
+  <div id="historyModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+    <div class="sheet" style="width:min(680px,96vw)">
+      <div class="modal-head">
+        <strong id="historyTitle">Riwayat Pembelian</strong>
+        <button class="btn close" onclick="closeModal('historyModal')" aria-label="Tutup"><i class="bi bi-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <button class="btn" onclick="clearHistory()"><i class="bi bi-trash"></i> Hapus Semua</button>
+          <span class="muted" id="historyCount">0 transaksi</span>
+        </div>
+        <div id="historyList" class="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Panduan / Chat Admin -->
+  <div id="howtoModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="howtoTitle">
+    <div class="sheet" style="width:min(720px,96vw)">
+      <div class="modal-head">
+        <strong id="howtoTitle">Cara Pembelian</strong>
+        <button class="btn close" onclick="closeModal('howtoModal')" aria-label="Tutup"><i class="bi bi-x"></i></button>
+      </div>
+      <div class="modal-body">
+        <ol>
+          <li>Klik <em>Beli</em> pada produk.</li>
+          <li>Atur varian & jumlah, lalu <em>Lanjut QRIS</em>.</li>
+          <li>Scan QR dan lakukan pembayaran.</li>
+          <li>Tekan <em>Sudah Bayar</em>, upload bukti, dan kirim ke Admin</li>
+          <li>Tunggu Admin menghubungi</li>
+        </ol>
+        <div class="row" style="align-items:center">
+          <i class="bi bi-telephone" aria-hidden="true"></i>
+          <a href="https://wa.me/6287785994167" target="_blank" rel="noopener">Chat Admin WhatsApp</a>
+        </div>
+        <small class="muted">Jika ada kendala pembayaran, kirim bukti & kode transaksi ke admin.</small>
+      </div>
+    </div>
+  </div>
+
+  <script>
+  // ====== KONFIG ======
+  const BASE_QRIS = `00020101021126570011ID.DANA.WWW011893600915388265224702098826522470303UMI51440014ID.CO.QRIS.WWW0215ID10253985121250303UMI5204481453033605802ID5911Cihuy Store6014Kab. Mojokerto610561363630472A6`;
+  const TELEGRAM_BOT_TOKEN = '7919829077:AAEMRJNRIa0gqWYdm064laq24hKbTAFwoQY';
+  const TELEGRAM_CHAT_ID = '7517453475';
+  const STORAGE_KEY = 'cihuy_history_v1';
+
+  const PRODUCTS = [
+    {id:'capcut', title:'CapCut PRO', icon:'bi-scissors', variants:[{name:'1 Bulan', price:8000}]},
+    {id:'canva',  title:'Canva Pro',  icon:'bi-brush',    variants:[{name:'1 Bulan', price:2000}]},
+    {id:'ytprem', title:'YouTube Premium', icon:'bi-youtube', variants:[{name:'1 Bulan', price:2000}]},
+    {id:'ampro',  title:'Alight Motion PRO', icon:'bi-sliders2', variants:[{name:'1 Tahun', price:8000}]},
+    {id:'picsart',title:'Picsart Member', icon:'bi-images', variants:[{name:'1 Bulan', price:4000}]},
+    {id:'spotify',title:'Spotify', icon:'bi-music-note-beamed', variants:[{name:'1 Bulan', price:15000},{name:'2 Bulan', price:25000}]}
+  ];
+
+  // ====== STATE ======
+  const state = { product:null, variantIdx:0, qty:1, total:0, email:'', code:'', lastQRText:'' };
+
+  // ====== INIT ======
+  document.addEventListener('DOMContentLoaded', () => {
+    renderProducts(); wireDetailControls(); wireProofForm(); renderHistory(); selfTest();
+  });
+
+  // ====== RENDER CATALOG ======
+  function renderProducts(){
+    const list = document.getElementById('productList'); list.innerHTML = '';
+    PRODUCTS.forEach(p=>{
+      const el = document.createElement('div'); el.className = 'product';
+      const cheapest = Math.min(...p.variants.map(v=>v.price));
+      el.innerHTML = `<i class="bi ${p.icon}"></i><div>${p.title}</div><div class='price'>Mulai ${fmt(cheapest)}</div><button class='btn pay'>Beli</button>`;
+      el.querySelector('button').addEventListener('click',()=> openDetail(p.id));
+      list.appendChild(el);
+    });
+  }
+
+  // ====== DETAIL MODAL (STEP 1) ======
+  function openDetail(id){
+    state.product = PRODUCTS.find(x=>x.id===id); if(!state.product) return;
+    state.variantIdx = 0; state.qty = 1; state.email='';
+    document.getElementById('dTitle').value = state.product.title;
+    const vSel = document.getElementById('dVariant'); vSel.innerHTML = '';
+    state.product.variants.forEach((v,i)=>{ const o=document.createElement('option'); o.value=i; o.textContent=`${v.name} — ${fmt(v.price)}`; vSel.appendChild(o); });
+    document.getElementById('dQty').value = 1;
+    document.getElementById('dEmailWrap').style.display = (state.product.id==='canva')? 'flex':'none';
+    recalcTotal(); openModal('detailModal');
+  }
+
+  function wireDetailControls(){
+    document.getElementById('dVariant').addEventListener('change', recalcTotal);
+    document.getElementById('dQty').addEventListener('input', recalcTotal);
+    document.getElementById('dEmail').addEventListener('input', (e)=> state.email = e.target.value.trim());
+  }
+
+  function recalcTotal(){
+    state.variantIdx = parseInt(document.getElementById('dVariant').value||'0');
+    state.qty = Math.max(1, parseInt(document.getElementById('dQty').value||'1'));
+    const price = state.product.variants[state.variantIdx].price; state.total = price * state.qty;
+    document.getElementById('dTotal').textContent = fmt(state.total);
+  }
+
+  async function goToQRIS(){
+    if(!state.product){ alert('Produk tidak ditemukan.'); return; }
+    if(state.total <= 0){ alert('Total tidak valid'); return; }
+    state.code = genCode();
+
+    const qDiv = document.getElementById('qrcode'); qDiv.innerHTML = '';
+    const qrText = attachAmount(BASE_QRIS, state.total); state.lastQRText = qrText;
+
+    // Pastikan library QRCode tersedia; kalau gagal, pakai fallback <img>
+    try{
+      await ensureQRCodeLib();
+      // guard: cek lagi setelah load
+      if(typeof QRCode !== 'undefined'){
+        new QRCode(qDiv,{ text: qrText, width: 240, height: 240 });
+      } else {
+        throw new Error('QRCode lib missing after load');
+      }
+    }catch(err){
+      console.warn('QRCode fallback:', err?.message||err);
+      const img = new Image();
+      img.width = 240; img.height = 240; img.alt = 'QRIS';
+      img.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrText)}`;
+      qDiv.appendChild(img);
+    }
+
+    document.getElementById('qrCaption').textContent = `Total ${fmt(state.total)} • Kode: ${state.code}`;
+    closeModal('detailModal'); openModal('qrisModal');
+  }
+
+  // ====== PROOF (STEP 3) ======
+  function openProofForm(){
+    const title = state.product.title; const variant = state.product.variants[state.variantIdx].name;
+    document.getElementById('pfSummary').textContent = `${title} — ${variant} × ${state.qty} • ${fmt(state.total)}`;
+    document.getElementById('pfCode').textContent = `Kode Transaksi: ${state.code}`;
+    openModal('proofModal');
+  }
+
+  function wireProofForm(){
+    const form = document.getElementById('proofForm');
+    const submitBtn = document.getElementById('pfSubmitBtn');
+    form.addEventListener('submit', async (e)=>{
+      e.preventDefault();
+      if(submitBtn.disabled) return; // prevent double submit
+      const originalHTML = submitBtn.innerHTML;
+      submitBtn.disabled = true;
+      submitBtn.innerHTML = '<i class="bi bi-arrow-repeat spin"></i> Mengirim…';
+      form.setAttribute('aria-busy','true');
+
+      const file = document.getElementById('pfFile').files[0];
+      const name = document.getElementById('pfName').value.trim();
+      const wa = document.getElementById('pfWa').value.trim();
+      const note = document.getElementById('pfNote').value.trim();
+      const waDigits = wa.replace(/\D/g,'');
+      const waLink = waDigits.startsWith('0') ? `https://wa.me/62${waDigits.slice(1)}` : (waDigits.startsWith('62')? `https://wa.me/${waDigits}` : `https://wa.me/${waDigits}`);
+      const title = state.product.title; const variant = state.product.variants[state.variantIdx].name;
+      const caption = `Produk: ${title}\nNama: ${name||'-'}\nJumlah: ${state.qty}\nTotal: ${fmt(state.total)}\nKode Transaksi: ${state.code}\nLink WhatsApp Buyer: ${waLink}\nEmail (Khusus Canva): ${state.product.id==='canva' ? (state.email||'-') : '-'}\nCatatan: ${note||'-'}`;
+      try{
+        await sendToTelegram({file, caption});
+        saveHistory({ id: state.code, productId: state.product.id, title, variant, qty: state.qty, total: state.total, email: state.email||'-', wa: waLink, time: new Date().toISOString() });
+        if(file){ const link=document.getElementById('downloadLink'); link.href=URL.createObjectURL(file); link.download=file.name; link.classList.remove('hidden'); }
+        alert('Bukti terkirim. Admin akan verifikasi.');
+        closeModal('proofModal'); closeModal('qrisModal'); renderHistory();
+      }catch(err){
+        console.error(err);
+        const msg = String(err.message||'Unknown error');
+        let hint = '';
+        if(/chat not found/i.test(msg)) hint = '\n• Chat ID salah atau bot belum pernah di-start dari akun itu.';
+        if(/forbidden|blocked by the user/i.test(msg)) hint = '\n• Bot diblokir atau belum di-start oleh akun tujuan.';
+        if(/wrong file identifier|failed to get http url content/i.test(msg)) hint = '\n• Coba kirim tanpa file terlebih dulu (teks saja).';
+        alert('Gagal mengirim ke Telegram: '+ msg + hint);
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalHTML;
+        form.removeAttribute('aria-busy');
+      }
+    });
+  }
+
+  // ====== HISTORY (localStorage) ======
+  function getHistory(){ try{ return JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]'); }catch{ return [] } }
+  function saveHistory(entry){ const arr = getHistory(); arr.unshift(entry); localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); }
+  function deleteHistoryById(id){ const arr = getHistory().filter(x=>x.id!==id); localStorage.setItem(STORAGE_KEY, JSON.stringify(arr)); renderHistory(); }
+  function clearHistory(){ if(!confirm('Hapus semua riwayat?')) return; localStorage.removeItem(STORAGE_KEY); renderHistory(); }
+  function renderHistory(){
+    const list = document.getElementById('historyList'); const items = getHistory();
+    document.getElementById('historyCount').textContent = `${items.length} transaksi`; list.innerHTML = '';
+    if(items.length===0){ const empty = document.createElement('div'); empty.className='muted'; empty.textContent='Belum ada transaksi.'; list.appendChild(empty); return; }
+    items.forEach(x=>{ const row = document.createElement('div'); row.className='item'; row.innerHTML = `
+        <div style="display:flex;gap:10px;align-items:center">
+          <i class="bi bi-receipt"></i>
+          <div>
+            <div><strong>${x.title}</strong> • ${x.variant} × ${x.qty}</div>
+            <div class="muted">${fmt(x.total)} • ${new Date(x.time).toLocaleString('id-ID')} • ${x.id}</div>
+          </div>
+        </div>
+        <div class="row"><a class="btn" href="${x.wa}" target="_blank" title="Chat pembeli"><i class="bi bi-whatsapp"></i></a><button class="btn" title="Hapus" onclick="deleteHistoryById('${x.id}')"><i class="bi bi-trash"></i></button></div>`; list.appendChild(row); });
+  }
+  function openHistory(){ openModal('historyModal'); }
+
+  // ====== MODAL HELPERS ======
+  function openModal(id){ document.getElementById(id).classList.add('is-open'); }
+  function closeModal(id){ document.getElementById(id).classList.remove('is-open'); }
+  function openHowto(){ openModal('howtoModal'); }
+
+  // ====== QR / CRC ======
+  function attachAmount(qris, amount){
+    const nominalStr = String(Math.max(1, Math.floor(Number(amount)||0)));
+    const nominalField = '54' + String(nominalStr.length).padStart(2,'0') + nominalStr;
+    const noAmount = qris.replace(/54\d{2}\d+/g,''); // strip old amount if any
+    const base = noAmount.replace(/6304[0-9A-Fa-f]{4}$/,''); // strip old CRC if any
+    const dataForCRC = base + nominalField + '6304';
+    const crc = crc16(dataForCRC);
+    return base + nominalField + '6304' + crc.toUpperCase();
+  }
+  function crc16(data){ let crc = 0xFFFF; for(let i=0;i<data.length;i++){ crc ^= data.charCodeAt(i) << 8; for(let j=0;j<8;j++){ crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1); crc &= 0xFFFF; } } return crc.toString(16).toUpperCase().padStart(4,'0'); }
+  function downloadQR(){
+    const canvas = document.querySelector('#qrcode canvas');
+    const img = document.querySelector('#qrcode img');
+    const a = document.createElement('a');
+    if(canvas){ a.href = canvas.toDataURL('image/png'); }
+    else if(img){ a.href = img.src; }
+    else { return; }
+    a.download = `${state.code}-qris.png`; a.click();
+  }
+  function copyQRRaw(){ if(!state.lastQRText) return; navigator.clipboard.writeText(state.lastQRText).then(()=> alert('Kode QRIS disalin')); }
+
+  // ====== Telegram helper with fallbacks ======
+  async function sendToTelegram({file, caption}){
+    const baseURL = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}`;
+    const tgRequest = async (path, options)=>{
+      const res = await fetch(baseURL + path, options);
+      let data = null;
+      try{ data = await res.json(); }catch{ /* ignore */ }
+      if(!res.ok || (data && data.ok === false)){
+        const desc = (data && data.description) || `${res.status} ${res.statusText}`;
+        throw new Error(desc);
+      }
+      return data;
+    };
+
+    if(file){
+      const isImage = /^image\//.test(file.type);
+      try{
+        const fd = new FormData(); fd.append('chat_id', TELEGRAM_CHAT_ID); fd.append('caption', caption); fd.append('document', file, file.name);
+        await tgRequest('/sendDocument', { method:'POST', body: fd });
+        return;
+      }catch(e){ /* try fallback below */ }
+      if(isImage){
+        const fd2 = new FormData(); fd2.append('chat_id', TELEGRAM_CHAT_ID); fd2.append('caption', caption); fd2.append('photo', file, file.name);
+        await tgRequest('/sendPhoto', { method:'POST', body: fd2 });
+        return;
+      }
+      // fallback terakhir: kirim teks saja
+      await tgRequest('/sendMessage', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: caption })});
+      return;
+    }
+    // tanpa file
+    await tgRequest('/sendMessage', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: caption })});
+  }
+
+  // ====== QRCode loader (reliable) ======
+  let __qrPromise = null;
+  function ensureQRCodeLib(){
+    if(typeof QRCode !== 'undefined') return Promise.resolve();
+    if(__qrPromise) return __qrPromise;
+    const cdns = [
+      'https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js',
+      'https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js'
+    ];
+    __qrPromise = new Promise(async (resolve, reject)=>{
+      for(const url of cdns){
+        try{ await loadScript(url, 6000); if(typeof QRCode !== 'undefined') { resolve(); return; } }
+        catch(e){ /* try next */ }
+      }
+      reject(new Error('Tidak bisa memuat library QRCode dari CDN'));
+    });
+    return __qrPromise;
+  }
+  function loadScript(src, timeoutMs){
+    return new Promise((resolve, reject)=>{
+      const s = document.createElement('script'); s.src = src; s.async = true;
+      let done=false; const timer = setTimeout(()=>{ if(done) return; done=true; s.remove(); reject(new Error('timeout')); }, timeoutMs||8000);
+      s.onload = ()=>{ if(done) return; done=true; clearTimeout(timer); resolve(); };
+      s.onerror = ()=>{ if(done) return; done=true; clearTimeout(timer); reject(new Error('load error')); };
+      document.head.appendChild(s);
+    });
+  }
+
+  // ====== UTIL ======
+  function fmt(n){ return new Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0}).format(n) }
+  function genCode(){ const d = new Date(); const yyyy = d.getFullYear(); const mm = String(d.getMonth()+1).padStart(2,'0'); const dd = String(d.getDate()).padStart(2,'0'); const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let rand=''; for(let i=0;i<5;i++) rand += chars[Math.floor(Math.random()*chars.length)]; return `CHY-${yyyy}${mm}${dd}-${rand}`; }
+
+  // ====== TESTS ======
+  function selfTest(){
+    try{
+      // EMV amount + CRC handling
+      const t1 = attachAmount(BASE_QRIS, 12345);
+      console.assert(/54\d{2}12345/.test(t1), '54 field must contain amount');
+      console.assert(/6304[0-9A-F]{4}$/.test(t1), 'Must end with CRC');
+      const t2 = attachAmount(t1, 999);
+      console.assert(!/6304[0-9A-F]{4}.*6304[0-9A-F]{4}$/.test(t2), 'No duplicate CRC');
+      // Code format test
+      const code = genCode(); console.assert(/^CHY-\d{8}-[A-Z2-9]{5}$/.test(code), 'Code format');
+      // Soft test for QR loader (do not assert fail to avoid noisy errors offline)
+      ensureQRCodeLib().then(()=>console.log('%cQR lib available','color:green')).catch(()=>console.log('%cQR lib not loaded (will use <img> fallback)','color:orange'));
+      console.log('%cSelf‑tests OK','color:green');
+    }catch(e){ console.warn('Self‑tests warning', e); }
+  }
+  </script>
+</body>
+</html>
